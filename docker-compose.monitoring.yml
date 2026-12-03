@@ -1,0 +1,42 @@
+# Prometheus + Grafana for the Heimdall proxy JVMs.
+#   docker compose -f docker-compose.monitoring.yml up -d
+# A separate Compose project, so it never recreates the lab's containers.
+name: heimdall-monitoring
+
+networks:
+  hdlab:
+    external: true            # created by the main stack
+
+volumes:
+  prometheus-data:
+  grafana-data:
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: hd-prometheus
+    restart: unless-stopped
+    user: root                # needed to discover proxies through the Docker socket
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports: ["127.0.0.1:9090:9090"]
+    networks: [hdlab]
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    container_name: hd-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-ChangeMe-Grafana-2026}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana-dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    networks: [hdlab]
