@@ -8,6 +8,8 @@ hdPort=${hd_port}
 hdUser=${vdb_access_key}
 hdPassword=${vdb_secret_key}
 vdbName=${vdb_name}
+export hduser="$hdUser"
+export hdpassword="$hdPassword"
 EOF
 chmod 600 /etc/heimdall.conf
-systemctl restart supervisord 2>/dev/null || supervisorctl restart all || true
+systemctl restart heimdall

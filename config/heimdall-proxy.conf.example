@@ -4,3 +4,6 @@ hdPort=8087
 hdUser=CHANGE_ME_VDB_ACCESS_KEY
 hdPassword=CHANGE_ME_VDB_SECRET_KEY
 vdbName=hd-pg-vdb
+# Heimdall reads the lowercase names from the environment.
+export hduser="$hdUser"
+export hdpassword="$hdPassword"
