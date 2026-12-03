@@ -27,15 +27,20 @@ else
   echo "    heimdall:current present - skipping (delete it to force a rebuild)"
 fi
 
-echo "==> 2/4 Proxy image + AMI"
-ami=$(./scripts/register-ami.sh)        # rebuilds heimdall-proxy:ministack; AMI registration is idempotent
-echo "    AMI: $ami"
-
-echo "==> 3/4 Compose services (ministack, heimdall-manager, nlb, asg-controller)"
+echo "==> 2/4 Compose services (ministack, heimdall-manager, nlb, asg-controller)"
 docker compose up -d --build
 # A changed config/heimdall-manager.conf is a mounted file; compose won't notice it.
 # Uncomment to force the manager to re-read it (note: in-UI config is not persisted):
 # docker compose up -d --force-recreate heimdall-manager
+# MiniStack needs a few seconds before its API answers; the AMI step depends on it.
+for _ in $(seq 30); do
+  aws --endpoint-url "$AWS_ENDPOINT_URL" ec2 describe-images --owners self >/dev/null 2>&1 && break
+  sleep 2
+done
+
+echo "==> 3/4 Proxy image + AMI"
+ami=$(./scripts/register-ami.sh)        # rebuilds heimdall-proxy:ministack; AMI registration is idempotent
+echo "    AMI: $ami"
 
 echo "==> 4/4 Recycle running proxies onto the new image/config"
 running=$(aws --endpoint-url "$AWS_ENDPOINT_URL" --output text ec2 describe-instances \
