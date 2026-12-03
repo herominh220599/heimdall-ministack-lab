@@ -56,11 +56,11 @@ cd ..
 PGPASSWORD='ChangeMe-Lab-2026' ./scripts/verify-rds.sh
 ```
 
-**6. Central Manager** at http://localhost:8087 (credentials in `config/heimdall-manager.conf`):
+**6. Central Manager** at http://localhost:8087 (credentials come from Secrets Manager; set them with `./scripts/set-secrets.sh`, and re-run it after MiniStack restarts):
 
 - Data source: `jdbc:postgresql://<pg_writer_endpoint>:5432/appdb`. For Read/Write Split, add the `hd-pg-2` and `hd-pg-3` endpoints from `pg_instance_endpoints` as read sources.
 - VDB `hd-pg-vdb`, PostgreSQL, listen port 5432. Generate the VDB access key and secret key.
-- Put those keys in `config/heimdall-proxy.conf`. Each proxy reads that file when it starts.
+- Store those keys with `./scripts/set-secrets.sh`. Each proxy reads them from Secrets Manager when it starts.
 - Optional: set `healthCheckPort` to 5050 on the VDB, then `HEALTH_MODE=http docker compose up -d asg-controller` so the controller checks `/status` instead of plain TCP.
 
 ```bash

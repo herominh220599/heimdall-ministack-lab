@@ -1,9 +1,29 @@
+# No secrets in this file: set them with scripts/set-secrets.sh
 hdRole=proxy
 hdHost=heimdall-manager
 hdPort=8087
-hdUser=CHANGE_ME_VDB_ACCESS_KEY
-hdPassword=CHANGE_ME_VDB_SECRET_KEY
 vdbName=hd-pg-vdb
+
+# Read one field of a secret from MiniStack's Secrets Manager. This file is sourced
+# by heimdall-entrypoint.sh, so a failure stops the container instead of starting
+# Heimdall with an empty credential. Retries cover MiniStack still starting up.
+hd_secret() { # <secret-id> <field>
+  local out try
+  for try in $(seq 1 30); do
+    out=$(curl -fsS -m 5 "${HD_SECRETS_URL:-http://ministack:4566/}" \
+            -H 'X-Amz-Target: secretsmanager.GetSecretValue' \
+            -H 'Content-Type: application/x-amz-json-1.1' \
+            -d "{\"SecretId\":\"$1\"}" 2>/dev/null \
+          | jq -er --arg f "$2" '.SecretString | fromjson | .[$f]' 2>/dev/null) \
+      && [ -n "$out" ] && { printf '%s' "$out"; return 0; }
+    sleep "${HD_SECRETS_WAIT:-2}"
+  done
+  echo "ERROR: cannot read '$2' from secret '$1' - run scripts/set-secrets.sh" >&2
+  return 1
+}
+
+hdUser=$(hd_secret heimdall/vdb accessKey) || exit 1
+hdPassword=$(hd_secret heimdall/vdb secretKey) || exit 1
 # Heimdall reads the lowercase names from the environment.
 export hduser="$hdUser"
 export hdpassword="$hdPassword"
