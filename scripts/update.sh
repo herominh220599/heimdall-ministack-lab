@@ -27,11 +27,28 @@ else
   echo "    heimdall:current present - skipping (delete it to force a rebuild)"
 fi
 
+# Persisted Manager config: on first use, copy it out of the existing container (keeps
+# what you set up in the UI) or, on a fresh install, out of the base image.
+if [ ! -f manager-data/config/heimdall.conf ]; then
+  echo "    seeding manager-data/config"
+  mkdir -p manager-data
+  seed=$(mktemp -d manager-data/seed.XXXXXX)
+  if docker container inspect heimdall-manager >/dev/null 2>&1; then
+    docker cp heimdall-manager:/opt/heimdall/config "$seed/config"
+  else
+    cid=$(docker create heimdall:current)
+    docker cp "$cid:/opt/heimdall/config" "$seed/config"
+    docker rm "$cid" >/dev/null
+  fi
+  [ ! -d manager-data/config ] || rmdir manager-data/config   # refuses to remove a non-empty folder
+  mv "$seed/config" manager-data/config
+  rmdir "$seed"
+fi
+
 echo "==> 2/4 Compose services (ministack, heimdall-manager, nlb, asg-controller)"
 docker compose up -d --build
 # A changed config/heimdall-manager.conf is a mounted file; compose won't notice it.
-# Uncomment to force the manager to re-read it (note: in-UI config is not persisted):
-# docker compose up -d --force-recreate heimdall-manager
+# To make the Manager re-read it: docker compose up -d --force-recreate heimdall-manager
 # MiniStack needs a few seconds before its API answers; the AMI step depends on it.
 for _ in $(seq 30); do
   aws --endpoint-url "$AWS_ENDPOINT_URL" ec2 describe-images --owners self >/dev/null 2>&1 && break

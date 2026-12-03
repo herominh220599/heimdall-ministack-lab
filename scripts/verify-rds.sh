@@ -16,7 +16,7 @@ echo "== instances =="
 aws --endpoint-url "$AWS_ENDPOINT_URL" rds describe-db-instances \
   --query "DBInstances[?DBClusterIdentifier=='$CLUSTER'].[DBInstanceIdentifier,Endpoint.Address,Endpoint.Port,DBInstanceStatus]" \
   --output text | while read -r id host port status; do
-    role=$(psql_net "$host" "select case when pg_is_in_recovery() then 'standby' else 'primary' end")
+    role=$(psql_net "$host" "select case when pg_is_in_recovery() then 'standby' else 'primary' end" </dev/null)
     printf '%-10s %-55s %s %-10s %s\n' "$id" "$host" "$port" "$status" "$role"
   done
 

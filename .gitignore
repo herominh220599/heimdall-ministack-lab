@@ -7,6 +7,9 @@ config/heimdall-proxy.conf
 # .env = MINISTACK_TAG, PROXY_MEMORY, etc.
 .env
 
+# Central Manager UI configuration (holds database passwords and VDB keys)
+manager-data/
+
 # ── Terraform state (can contain secrets in plaintext) ───────────────────────
 terraform/.terraform/
 *.tfstate

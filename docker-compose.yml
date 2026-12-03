@@ -34,6 +34,14 @@ services:
     ports: ["8087:8087"]
     volumes:
       - ./config/heimdall-manager.conf:/etc/heimdall.conf:ro
+      # UI configuration (data sources, VDBs, rules), kept on the host so it survives
+      # container recreation. scripts/update.sh seeds the folder; if it is missing,
+      # compose fails instead of mounting an empty folder over the Manager's config.
+      - type: bind
+        source: ./manager-data/config
+        target: /opt/heimdall/config
+        bind:
+          create_host_path: false
     networks: [hdlab]
 
   nlb:

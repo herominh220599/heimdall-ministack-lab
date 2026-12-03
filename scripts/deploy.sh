@@ -20,6 +20,7 @@ rsync -az --delete \
   --exclude 'config/heimdall-proxy.conf' \
   --exclude 'nlb/haproxy.cfg' \
   --exclude '.env' \
+  --exclude 'manager-data/' \
   ./ "$REMOTE:$DEST/"
 
 # Rebuild images, redeploy services, recycle proxies - all on the server.
