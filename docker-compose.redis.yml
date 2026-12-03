@@ -13,6 +13,14 @@ networks:
   hdlab:
     external: true            # created by the main stack
 
+volumes:
+  redis-1-data:
+  redis-2-data:
+  redis-3-data:
+  sentinel-1-data:
+  sentinel-2-data:
+  sentinel-3-data:
+
 x-env: &env
   REDIS_PASSWORD: ${REDIS_PASSWORD:-ChangeMe-Redis-2026}
 
@@ -20,17 +28,16 @@ x-node: &node
   image: redis:7.4-alpine
   restart: unless-stopped
   environment: *env
-  volumes: ["./redis:/scripts:ro"]
   networks: [hdlab]
 
 services:
-  redis-1: { <<: *node, container_name: hd-redis-1, command: ["sh", "/scripts/node.sh", "redis-1"] }
-  redis-2: { <<: *node, container_name: hd-redis-2, command: ["sh", "/scripts/node.sh", "redis-2"] }
-  redis-3: { <<: *node, container_name: hd-redis-3, command: ["sh", "/scripts/node.sh", "redis-3"] }
+  redis-1: { <<: *node, container_name: hd-redis-1, command: ["sh", "/scripts/node.sh", "redis-1"], volumes: ["./redis:/scripts:ro", "redis-1-data:/data"] }
+  redis-2: { <<: *node, container_name: hd-redis-2, command: ["sh", "/scripts/node.sh", "redis-2"], volumes: ["./redis:/scripts:ro", "redis-2-data:/data"] }
+  redis-3: { <<: *node, container_name: hd-redis-3, command: ["sh", "/scripts/node.sh", "redis-3"], volumes: ["./redis:/scripts:ro", "redis-3-data:/data"] }
 
-  sentinel-1: { <<: *node, container_name: hd-sentinel-1, command: ["sh", "/scripts/sentinel.sh", "sentinel-1"] }
-  sentinel-2: { <<: *node, container_name: hd-sentinel-2, command: ["sh", "/scripts/sentinel.sh", "sentinel-2"] }
-  sentinel-3: { <<: *node, container_name: hd-sentinel-3, command: ["sh", "/scripts/sentinel.sh", "sentinel-3"] }
+  sentinel-1: { <<: *node, container_name: hd-sentinel-1, command: ["sh", "/scripts/sentinel.sh", "sentinel-1"], volumes: ["./redis:/scripts:ro", "sentinel-1-data:/data"] }
+  sentinel-2: { <<: *node, container_name: hd-sentinel-2, command: ["sh", "/scripts/sentinel.sh", "sentinel-2"], volumes: ["./redis:/scripts:ro", "sentinel-2-data:/data"] }
+  sentinel-3: { <<: *node, container_name: hd-sentinel-3, command: ["sh", "/scripts/sentinel.sh", "sentinel-3"], volumes: ["./redis:/scripts:ro", "sentinel-3-data:/data"] }
 
   writer:
     image: haproxy:3.2-alpine

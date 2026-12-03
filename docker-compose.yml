@@ -12,14 +12,24 @@ networks:
   hdlab:
     name: hdlab
 
+volumes:
+  ministack-state:
+
 services:
   ministack:
-    image: ministackorg/ministack:${MINISTACK_TAG:-latest}   # behaviour verified on 1.5.46
+    image: ministackorg/ministack:${MINISTACK_TAG:-1.5.46}    # behaviour verified on 1.5.46
     container_name: ministack
+    hostname: ministack                             # stable identity for the volumes it owns
+    restart: unless-stopped
+    stop_grace_period: 120s                         # state is saved only on a clean shutdown
     ports: ["4566:4566"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - ministack-state:/var/lib/ministack-state
     environment:
+      PERSIST_STATE: "1"                            # ASG, NLB, AMI, secrets, RDS metadata
+      STATE_DIR: /var/lib/ministack-state
+      RDS_PERSIST: "1"                              # database files on named volumes
       MINISTACK_REGION: ap-southeast-1
       DOCKER_NETWORK: hdlab                         # EC2 + RDS containers join this network
       MINISTACK_RDS_PG_CLUSTER_REPLICATION: "1"     # real pg_basebackup hot standbys per reader
@@ -31,6 +41,7 @@ services:
   heimdall-manager:
     image: heimdall:current
     container_name: heimdall-manager
+    restart: unless-stopped
     ports: ["8087:8087"]
     volumes:
       - ./config/heimdall-manager.conf:/etc/heimdall.conf:ro
@@ -47,6 +58,7 @@ services:
   nlb:
     image: haproxy:3.2-alpine
     container_name: hd-nlb
+    restart: unless-stopped
     ports:
       - "${NLB_HOST_PORT:-6432}:5432"   # what the application connects to (the "NLB DNS name")
       - "8404:8404"                     # HAProxy stats
@@ -57,6 +69,7 @@ services:
   asg-controller:
     build: ./controller
     container_name: hd-asg-controller
+    restart: unless-stopped
     depends_on: [ministack, nlb]
     environment:
       AWS_ENDPOINT_URL: http://ministack:4566
