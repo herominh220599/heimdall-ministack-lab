@@ -1,4 +1,4 @@
-# No secrets in this file: set them with scripts/set-secrets.sh
+# No secrets in this file: set them with scripts/set-secrets.sh vdb
 hdRole=proxy
 hdHost=heimdall-manager
 hdPort=8087
@@ -18,7 +18,7 @@ hd_secret() { # <secret-id> <field>
       && [ -n "$out" ] && { printf '%s' "$out"; return 0; }
     sleep "${HD_SECRETS_WAIT:-2}"
   done
-  echo "ERROR: cannot read '$2' from secret '$1' - run scripts/set-secrets.sh" >&2
+  echo "ERROR: cannot read '$2' from secret '$1' - run scripts/set-secrets.sh vdb" >&2
   return 1
 }
 

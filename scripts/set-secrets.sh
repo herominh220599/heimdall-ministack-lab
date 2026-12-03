@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
-# Store the Heimdall credentials in MiniStack's Secrets Manager and install the
-# proxy config that reads them. Run ON THE SERVER. Safe to re-run: press Enter to
-# keep a value that is already stored.
+# Store the Heimdall credentials in MiniStack's Secrets Manager. Run ON THE SERVER.
+#
+#   ./scripts/set-secrets.sh manager   # Central Manager username + password
+#   ./scripts/set-secrets.sh vdb       # VDB access + secret key, and the proxy config
+#   ./scripts/set-secrets.sh all       # both
+#
+# Safe to re-run: press Enter at both prompts to keep a value that is already stored.
 #
 # MiniStack keeps secrets in memory here, so re-run this after MiniStack restarts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+target=${1:-}
+case "$target" in
+  manager|vdb|all) ;;
+  *) echo "usage: $0 manager|vdb|all" >&2; exit 2 ;;
+esac
 export AWS_ENDPOINT_URL=${AWS_ENDPOINT_URL:-http://localhost:4566}
 export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=ap-southeast-1
 umask 077
@@ -32,17 +41,31 @@ store() { # <secret-id> <field1> <label1> <field2> <label2>
   echo "   stored"
 }
 
-store heimdall/manager username "Manager username" password "Manager password"
-store heimdall/vdb     accessKey "VDB access key"  secretKey "VDB secret key"
+set_manager() {
+  store heimdall/manager username "Manager username" password "Manager password"
+}
+
+set_vdb() {
+  store heimdall/vdb accessKey "VDB access key" secretKey "VDB secret key"
+  install_proxy_conf
+}
 
 # Replace a proxy config that still holds literal keys, keeping its VDB name.
-conf=config/heimdall-proxy.conf
-vdb=$(sed -n 's/^vdbName=//p' "$conf" 2>/dev/null | tail -n1 || true)
-cp config/heimdall-proxy.conf.example "$tmp/proxy.conf"
-if [ -n "$vdb" ]; then
-  VDB=$vdb awk '/^vdbName=/{print "vdbName=" ENVIRON["VDB"]; next} {print}' "$tmp/proxy.conf" >"$tmp/proxy.new"
-  mv "$tmp/proxy.new" "$tmp/proxy.conf"
-fi
-cat "$tmp/proxy.conf" >"$conf"
-chmod 644 "$conf"
-echo "installed $conf (vdbName=$(sed -n 's/^vdbName=//p' "$conf"))"
+install_proxy_conf() {
+  local conf=config/heimdall-proxy.conf vdb
+  vdb=$(sed -n 's/^vdbName=//p' "$conf" 2>/dev/null | tail -n1 || true)
+  cp config/heimdall-proxy.conf.example "$tmp/proxy.conf"
+  if [ -n "$vdb" ]; then
+    VDB=$vdb awk '/^vdbName=/{print "vdbName=" ENVIRON["VDB"]; next} {print}' "$tmp/proxy.conf" >"$tmp/proxy.new"
+    mv "$tmp/proxy.new" "$tmp/proxy.conf"
+  fi
+  cat "$tmp/proxy.conf" >"$conf"
+  chmod 644 "$conf"
+  echo "installed $conf (vdbName=$(sed -n 's/^vdbName=//p' "$conf"))"
+}
+
+case "$target" in
+  manager) set_manager ;;
+  vdb)     set_vdb ;;
+  all)     set_manager; set_vdb ;;
+esac
