@@ -1,0 +1,44 @@
+# Redis with automatic failover behind one stable writer endpoint:  hd-redis:6379
+#
+#   client ──► hd-redis (HAProxy, forwards only to the current master)
+#                 ├─ hd-redis-1 ┐
+#                 ├─ hd-redis-2 ├─ 1 master + 2 replicas, watched by 3 Sentinels
+#                 └─ hd-redis-3 ┘
+#
+# A separate Compose project, so it never recreates the main lab's containers.
+#   docker compose -f docker-compose.redis.yml up -d
+name: heimdall-redis
+
+networks:
+  hdlab:
+    external: true            # created by the main stack
+
+x-env: &env
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-ChangeMe-Redis-2026}
+
+x-node: &node
+  image: redis:7.4-alpine
+  restart: unless-stopped
+  environment: *env
+  volumes: ["./redis:/scripts:ro"]
+  networks: [hdlab]
+
+services:
+  redis-1: { <<: *node, container_name: hd-redis-1, command: ["sh", "/scripts/node.sh", "redis-1"] }
+  redis-2: { <<: *node, container_name: hd-redis-2, command: ["sh", "/scripts/node.sh", "redis-2"] }
+  redis-3: { <<: *node, container_name: hd-redis-3, command: ["sh", "/scripts/node.sh", "redis-3"] }
+
+  sentinel-1: { <<: *node, container_name: hd-sentinel-1, command: ["sh", "/scripts/sentinel.sh", "sentinel-1"] }
+  sentinel-2: { <<: *node, container_name: hd-sentinel-2, command: ["sh", "/scripts/sentinel.sh", "sentinel-2"] }
+  sentinel-3: { <<: *node, container_name: hd-sentinel-3, command: ["sh", "/scripts/sentinel.sh", "sentinel-3"] }
+
+  writer:
+    image: haproxy:3.2-alpine
+    container_name: hd-redis      # <- the endpoint to configure in clients
+    restart: unless-stopped
+    environment: *env
+    volumes: ["./redis/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    ports:
+      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:8405:8405"     # stats: shows which node is the master
+    networks: [hdlab]
