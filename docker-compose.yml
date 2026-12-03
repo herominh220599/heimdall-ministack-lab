@@ -1,0 +1,68 @@
+# Heimdall proxies on MiniStack: ASG + NLB + Aurora PostgreSQL (1 writer + 2 readers)
+#
+#   app/psql ──► hd-nlb (HAProxy, NLB data plane) :6432 on host
+#                   └─► EC2 "instances" = heimdall-proxy containers launched by hd-asg-controller
+#                          ├─► heimdall-manager (Central Manager) :8087
+#                          └─► RDS aurora-postgresql: writer + 2 streaming hot standbys
+#
+# Everything shares the `hdlab` network so RDS endpoint names resolve inside the proxies.
+name: heimdall-ministack-lab
+
+networks:
+  hdlab:
+    name: hdlab
+
+services:
+  ministack:
+    image: ministackorg/ministack:${MINISTACK_TAG:-latest}   # behaviour verified on 1.5.46
+    container_name: ministack
+    ports: ["4566:4566"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      MINISTACK_REGION: ap-southeast-1
+      DOCKER_NETWORK: hdlab                         # EC2 + RDS containers join this network
+      MINISTACK_RDS_PG_CLUSTER_REPLICATION: "1"     # real pg_basebackup hot standbys per reader
+      # Applied to every EC2 instance container. MiniStack does not run user_data,
+      # so the proxy's /etc/heimdall.conf is mounted from here (host path as the Docker daemon sees it).
+      EC2_DOCKER_FLAGS: "-v ${PWD}/config/heimdall-proxy.conf:/etc/heimdall.conf:ro -m ${PROXY_MEMORY:-2g}"
+    networks: [hdlab]
+
+  heimdall-manager:
+    image: heimdall:current
+    container_name: heimdall-manager
+    ports: ["8087:8087"]
+    volumes:
+      - ./config/heimdall-manager.conf:/etc/heimdall.conf:ro
+    networks: [hdlab]
+
+  nlb:
+    image: haproxy:3.2-alpine
+    container_name: hd-nlb
+    ports:
+      - "${NLB_HOST_PORT:-6432}:5432"   # what the application connects to (the "NLB DNS name")
+      - "8404:8404"                     # HAProxy stats
+    volumes:
+      - ./nlb:/usr/local/etc/haproxy:ro  # directory mount so atomic rewrites are visible
+    networks: [hdlab]
+
+  asg-controller:
+    build: ./controller
+    container_name: hd-asg-controller
+    depends_on: [ministack, nlb]
+    environment:
+      AWS_ENDPOINT_URL: http://ministack:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: ap-southeast-1
+      ASG_NAME: ${ASG_NAME:-hd-proxy-asg}
+      PROXY_PORT: "5432"
+      HEALTH_MODE: ${HEALTH_MODE:-tcp}            # http once healthCheckPort is set on the VDB
+      HEALTH_HTTP_PORT: ${HEALTH_HTTP_PORT:-5050}
+      HEALTH_CHECK_GRACE: ${HEALTH_CHECK_GRACE:-180}
+      UNHEALTHY_THRESHOLD: "3"
+      NLB_CONTAINER: hd-nlb
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./nlb:/nlb
+    networks: [hdlab]

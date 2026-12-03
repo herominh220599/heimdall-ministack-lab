@@ -1,0 +1,30 @@
+# Remote-host overrides: keep every published port on loopback only.
+#
+# On a laptop Docker effectively binds to localhost; on a server the base
+# compose file would publish on 0.0.0.0 — exposing MiniStack's UNAUTHENTICATED
+# AWS API (4566), the database path (6432) and the Manager UI (8087) to anyone
+# who can reach the host. Reach them from your laptop over an SSH tunnel instead:
+#
+#   ssh -L 6432:localhost:6432 \
+#       -L 8087:localhost:8087 \
+#       -L 8404:localhost:8404 \
+#       -L 4566:localhost:4566 user@server
+#
+# Then use localhost:<port> from your laptop exactly as the README shows.
+#
+# `!override` replaces the base file's `ports` list rather than appending to it
+# (needs Docker Compose v2.24+). Compose loads this file automatically when it
+# sits next to docker-compose.yml.
+services:
+  ministack:
+    ports: !override
+      - "127.0.0.1:4566:4566"
+
+  heimdall-manager:
+    ports: !override
+      - "127.0.0.1:8087:8087"
+
+  nlb:
+    ports: !override
+      - "127.0.0.1:${NLB_HOST_PORT:-6432}:5432"
+      - "127.0.0.1:8404:8404"

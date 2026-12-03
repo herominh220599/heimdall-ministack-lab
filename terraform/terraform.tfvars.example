@@ -1,0 +1,17 @@
+# MiniStack lab - copy to terraform.tfvars
+ministack_endpoint = "http://localhost:4566"
+region             = "ap-southeast-1"
+name               = "hd"
+
+proxy_ami_id = "ami-REPLACE_WITH_OUTPUT_OF_scripts/register-ami.sh"
+
+# Start at 0: proxies can't come up until the VDB exists in the Central Manager.
+asg_min_size         = 0
+asg_desired_capacity = 0
+asg_max_size         = 4
+
+heimdall_manager_host = "heimdall-manager"
+vdb_name              = "hd-pg-vdb"
+
+pg_engine_version  = "16.15"
+pg_master_password = "ChangeMe-Lab-2026"

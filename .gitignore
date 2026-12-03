@@ -1,0 +1,27 @@
+# ── Secrets & machine-local config — NEVER commit ───────────────────────────
+# Tracked templates live beside these as *.example; copy and fill in locally.
+# terraform.tfvars = DB password + AMI id (template: terraform.tfvars.example)
+terraform/terraform.tfvars
+# heimdall-proxy.conf = real VDB access/secret keys (template: heimdall-proxy.conf.example)
+config/heimdall-proxy.conf
+# .env = MINISTACK_TAG, PROXY_MEMORY, etc.
+.env
+
+# ── Terraform state (can contain secrets in plaintext) ───────────────────────
+terraform/.terraform/
+*.tfstate
+*.tfstate.*
+terraform/crash.log
+# NOTE: terraform/.terraform.lock.hcl is intentionally NOT ignored — commit it.
+
+# ── Generated at runtime (rewritten by asg-controller) ───────────────────────
+# template: nlb/haproxy.cfg.example
+nlb/haproxy.cfg
+
+# ── Downloaded Heimdall artifacts (fetched from Heimdall's S3) ───────────────
+images/heimdall-base.Dockerfile
+
+# ── OS / editor cruft ────────────────────────────────────────────────────────
+.DS_Store
+*.swp
+*~

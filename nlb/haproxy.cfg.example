@@ -1,0 +1,27 @@
+# Bootstrap config so the nlb (HAProxy) container can start on a fresh checkout.
+# asg-controller overwrites nlb/haproxy.cfg with the healthy targets once it runs.
+global
+    log stdout format raw local0
+    maxconn 20000
+
+defaults
+    mode tcp
+    log global
+    option tcplog
+    timeout connect 5s
+    timeout client  1h
+    timeout server  1h
+
+frontend nlb_5432
+    bind :5432
+    default_backend heimdall_proxies
+
+backend heimdall_proxies
+    balance leastconn
+
+frontend stats
+    mode http
+    bind :8404
+    stats enable
+    stats uri /
+    stats refresh 5s

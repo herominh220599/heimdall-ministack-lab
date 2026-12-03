@@ -1,0 +1,13 @@
+#!/bin/bash
+# Real AWS only: point the proxy at the Central Manager and its VDB, then (re)start it.
+set -euo pipefail
+cat > /etc/heimdall.conf <<'EOF'
+hdRole=proxy
+hdHost=${hd_host}
+hdPort=${hd_port}
+hdUser=${vdb_access_key}
+hdPassword=${vdb_secret_key}
+vdbName=${vdb_name}
+EOF
+chmod 600 /etc/heimdall.conf
+systemctl restart supervisord 2>/dev/null || supervisorctl restart all || true
