@@ -121,8 +121,8 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Open client connections",
-      "description": "Opened minus closed client connections across the selected proxies.",
+      "title": "Backend connections open",
+      "description": "Open connections from the proxies to the database nodes (the Manager's 'Connections' column, summed).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -140,7 +140,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(heimdall_proxy_proxyconnections_total{instance=~\"$instance\"} - heimdall_proxy_totalclientclosedconnectioncount_total{instance=~\"$instance\"})",
+          "expr": "sum(heimdall_ds_currentopenedconnections{instance=~\"$instance\"})",
           "legendFormat": ""
         }
       ],
@@ -179,7 +179,7 @@
       "id": 4,
       "type": "stat",
       "title": "Queries / s",
-      "description": "",
+      "description": "Statements handled, including those answered from cache. Matches the Manager's Queries/Sec. (heimdall_proxy_proxyquerycount counts protocol messages and runs about 3x higher.)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -197,7 +197,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(heimdall_proxy_proxyquerycount_total{instance=~\"$instance\"}[1m]))",
+          "expr": "sum(rate(heimdall_ds_totalqueries_total{instance=~\"$instance\"}[1m]))",
           "legendFormat": ""
         }
       ],
@@ -216,7 +216,7 @@
               }
             ]
           },
-          "decimals": 2
+          "decimals": 0
         },
         "overrides": []
       },
@@ -431,7 +431,7 @@
       "id": 9,
       "type": "timeseries",
       "title": "Queries / s by proxy",
-      "description": "Statements received from clients. Compare proxies to see how evenly the NLB spreads load.",
+      "description": "Statements handled per proxy (same basis as the Manager's Queries/Sec). Compare proxies to see how evenly the NLB spreads load.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -449,7 +449,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (instance) (rate(heimdall_proxy_proxyquerycount_total{instance=~\"$instance\"}[1m]))",
+          "expr": "sum by (instance) (rate(heimdall_ds_totalqueries_total{instance=~\"$instance\"}[1m]))",
           "legendFormat": "{{instance}}"
         }
       ],
@@ -480,8 +480,8 @@
     {
       "id": 10,
       "type": "timeseries",
-      "title": "Statements / s by type",
-      "description": "",
+      "title": "Writes vs other statements / s",
+      "description": "From the per-backend counters. Heimdall's sqlselectcount/sqlinsertcount only count simple-protocol statements, so they read near 0 for drivers that use prepared statements. The Shop dashboard has the exact app-side mix.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -499,8 +499,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(heimdall_proxy_sqlselectcount_total{instance=~\"$instance\"}[1m]))",
-          "legendFormat": "SELECT"
+          "expr": "sum(rate(heimdall_ds_totalupdates_total{instance=~\"$instance\"}[1m]))",
+          "legendFormat": "writes"
         },
         {
           "refId": "B",
@@ -508,26 +508,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(heimdall_proxy_sqlinsertcount_total{instance=~\"$instance\"}[1m]))",
-          "legendFormat": "INSERT"
-        },
-        {
-          "refId": "C",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(rate(heimdall_proxy_sqlupdatecount_total{instance=~\"$instance\"}[1m]))",
-          "legendFormat": "UPDATE"
-        },
-        {
-          "refId": "D",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(rate(heimdall_proxy_sqldeletecount_total{instance=~\"$instance\"}[1m]))",
-          "legendFormat": "DELETE"
+          "expr": "sum(rate(heimdall_ds_totalqueries_total{instance=~\"$instance\"}[1m])) - sum(rate(heimdall_ds_totalupdates_total{instance=~\"$instance\"}[1m]))",
+          "legendFormat": "reads + cache-served"
         }
       ],
       "fieldConfig": {
@@ -561,8 +543,8 @@
     {
       "id": 11,
       "type": "timeseries",
-      "title": "Open client connections by proxy",
-      "description": "",
+      "title": "Backend connections by proxy",
+      "description": "Open connections from each proxy to the database nodes.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -580,7 +562,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "heimdall_proxy_proxyconnections_total{instance=~\"$instance\"} - heimdall_proxy_totalclientclosedconnectioncount_total{instance=~\"$instance\"}",
+          "expr": "sum by (instance) (heimdall_ds_currentopenedconnections{instance=~\"$instance\"})",
           "legendFormat": "{{instance}}"
         }
       ],
@@ -1082,56 +1064,6 @@
     {
       "id": 21,
       "type": "timeseries",
-      "title": "Avg proxy query time",
-      "description": "Time spent inside Heimdall per query (microsecond counter converted to ms).",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 7,
-        "w": 8,
-        "x": 16,
-        "y": 28
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (instance) (rate(heimdall_proxy_proxyquerytime_total{instance=~\"$instance\"}[1m])) / sum by (instance) (rate(heimdall_proxy_proxyquerycount_total{instance=~\"$instance\"}[1m])) / 1000",
-          "legendFormat": "{{instance}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "id": 22,
-      "type": "timeseries",
       "title": "Slow queries / s per backend",
       "description": "Queries over Heimdall's slow-query threshold.",
       "datasource": {
@@ -1141,8 +1073,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 35
+        "x": 16,
+        "y": 28
       },
       "targets": [
         {
@@ -1180,7 +1112,7 @@
       }
     },
     {
-      "id": 23,
+      "id": 22,
       "type": "timeseries",
       "title": "Backend health-check response",
       "description": "How long Heimdall's monitor probe takes against each backend.",
@@ -1191,7 +1123,7 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
+        "x": 0,
         "y": 35
       },
       "targets": [
@@ -1230,7 +1162,7 @@
       }
     },
     {
-      "id": 24,
+      "id": 23,
       "type": "timeseries",
       "title": "Replication lag",
       "description": "Hidden while Heimdall reports 'unknown' (2147483647). Readers lagging more than the VDB limit stop receiving reads.",
@@ -1241,7 +1173,7 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
+        "x": 8,
         "y": 35
       },
       "targets": [
@@ -1280,7 +1212,7 @@
       }
     },
     {
-      "id": 25,
+      "id": 24,
       "type": "row",
       "title": "Backends (data sources)",
       "collapsed": false,
@@ -1293,7 +1225,7 @@
       "panels": []
     },
     {
-      "id": 26,
+      "id": 25,
       "type": "table",
       "title": "Backend state (1 = yes)",
       "datasource": {
@@ -1414,7 +1346,7 @@
       }
     },
     {
-      "id": 27,
+      "id": 26,
       "type": "timeseries",
       "title": "Queries / s per backend",
       "description": "Reads and writes actually sent to each node. A healthy read/write split shows readers busy too.",
@@ -1468,7 +1400,7 @@
       }
     },
     {
-      "id": 28,
+      "id": 27,
       "type": "timeseries",
       "title": "Updates / s per backend",
       "description": "",
@@ -1518,7 +1450,7 @@
       }
     },
     {
-      "id": 29,
+      "id": 28,
       "type": "timeseries",
       "title": "Forwarded / s per backend",
       "description": "",
@@ -1568,7 +1500,7 @@
       }
     },
     {
-      "id": 30,
+      "id": 29,
       "type": "timeseries",
       "title": "Connections opened / s per backend",
       "description": "",
@@ -1618,7 +1550,7 @@
       }
     },
     {
-      "id": 31,
+      "id": 30,
       "type": "timeseries",
       "title": "Open connections per backend",
       "description": "",
@@ -1668,7 +1600,7 @@
       }
     },
     {
-      "id": 32,
+      "id": 31,
       "type": "timeseries",
       "title": "Seconds since backend last active",
       "description": "",
@@ -1718,7 +1650,7 @@
       }
     },
     {
-      "id": 33,
+      "id": 32,
       "type": "timeseries",
       "title": "Cache hits / s per backend",
       "description": "",
@@ -1777,7 +1709,7 @@
       }
     },
     {
-      "id": 34,
+      "id": 33,
       "type": "row",
       "title": "Connection pools",
       "collapsed": false,
@@ -1790,7 +1722,7 @@
       "panels": []
     },
     {
-      "id": 35,
+      "id": 34,
       "type": "timeseries",
       "title": "Pool connections by state",
       "description": "Backend (JDBC) connections held by each proxy.",
@@ -1858,7 +1790,7 @@
       }
     },
     {
-      "id": 36,
+      "id": 35,
       "type": "timeseries",
       "title": "Pool borrows / s",
       "description": "",
@@ -1908,7 +1840,7 @@
       }
     },
     {
-      "id": 37,
+      "id": 36,
       "type": "timeseries",
       "title": "Pool errors & churn / s",
       "description": "",
@@ -1985,7 +1917,7 @@
       }
     },
     {
-      "id": 38,
+      "id": 37,
       "type": "timeseries",
       "title": "Avg time to obtain a connection",
       "description": "",
@@ -2035,7 +1967,7 @@
       }
     },
     {
-      "id": 39,
+      "id": 38,
       "type": "timeseries",
       "title": "Per-user pools: active",
       "description": "",
@@ -2085,7 +2017,7 @@
       }
     },
     {
-      "id": 40,
+      "id": 39,
       "type": "timeseries",
       "title": "Per-user pools: idle",
       "description": "",
@@ -2135,7 +2067,7 @@
       }
     },
     {
-      "id": 41,
+      "id": 40,
       "type": "row",
       "title": "Cache",
       "collapsed": false,
@@ -2148,7 +2080,7 @@
       "panels": []
     },
     {
-      "id": 42,
+      "id": 41,
       "type": "timeseries",
       "title": "L1 (in-memory) gets / puts per s",
       "description": "",
@@ -2207,7 +2139,7 @@
       }
     },
     {
-      "id": 43,
+      "id": 42,
       "type": "timeseries",
       "title": "L2 (Redis) gets / puts per s",
       "description": "Stays at 0 until a Redis cache is configured on the VDB.",
@@ -2275,7 +2207,7 @@
       }
     },
     {
-      "id": 44,
+      "id": 43,
       "type": "timeseries",
       "title": "L2 avg get / put time",
       "description": "Hidden while Heimdall reports -1 (no samples).",
@@ -2334,7 +2266,7 @@
       }
     },
     {
-      "id": 45,
+      "id": 44,
       "type": "timeseries",
       "title": "Cache populate / s",
       "description": "",
@@ -2393,7 +2325,7 @@
       }
     },
     {
-      "id": 46,
+      "id": 45,
       "type": "timeseries",
       "title": "L1 objects & L2 keys",
       "description": "",
@@ -2461,7 +2393,7 @@
       }
     },
     {
-      "id": 47,
+      "id": 46,
       "type": "timeseries",
       "title": "Cache ingest queue",
       "description": "Queue full events mean cache writes are being dropped.",
@@ -2520,7 +2452,7 @@
       }
     },
     {
-      "id": 48,
+      "id": 47,
       "type": "timeseries",
       "title": "Serialize / deserialize per s",
       "description": "",
@@ -2588,7 +2520,7 @@
       }
     },
     {
-      "id": 49,
+      "id": 48,
       "type": "row",
       "title": "Heimdall internals",
       "collapsed": false,
@@ -2601,7 +2533,7 @@
       "panels": []
     },
     {
-      "id": 50,
+      "id": 49,
       "type": "timeseries",
       "title": "Engine loops / s",
       "description": "",
@@ -2651,7 +2583,7 @@
       }
     },
     {
-      "id": 51,
+      "id": 50,
       "type": "timeseries",
       "title": "Client threads started / s",
       "description": "",
@@ -2701,7 +2633,7 @@
       }
     },
     {
-      "id": 52,
+      "id": 51,
       "type": "timeseries",
       "title": "Pub/sub, sync and LDAP / s",
       "description": "",
@@ -2769,7 +2701,7 @@
       }
     },
     {
-      "id": 53,
+      "id": 52,
       "type": "timeseries",
       "title": "JVM hiccup rate",
       "description": "Scheduler stalls seen by Heimdall; rises with GC pauses or CPU starvation.",
@@ -2819,7 +2751,7 @@
       }
     },
     {
-      "id": 54,
+      "id": 53,
       "type": "timeseries",
       "title": "Heap allocation rate",
       "description": "",
@@ -2869,7 +2801,7 @@
       }
     },
     {
-      "id": 55,
+      "id": 54,
       "type": "timeseries",
       "title": "GC overhead",
       "description": "Share of time spent in garbage collection. Sustained values above ~10% mean the heap is too small.",
@@ -2919,7 +2851,7 @@
       }
     },
     {
-      "id": 56,
+      "id": 55,
       "type": "row",
       "title": "JVM and process",
       "collapsed": false,
@@ -2932,7 +2864,7 @@
       "panels": []
     },
     {
-      "id": 57,
+      "id": 56,
       "type": "timeseries",
       "title": "Heap used / committed / max",
       "description": "",
@@ -3000,7 +2932,7 @@
       }
     },
     {
-      "id": 58,
+      "id": 57,
       "type": "timeseries",
       "title": "Heap used %",
       "description": "",
@@ -3052,7 +2984,7 @@
       }
     },
     {
-      "id": 59,
+      "id": 58,
       "type": "timeseries",
       "title": "Non-heap used",
       "description": "",
@@ -3102,7 +3034,7 @@
       }
     },
     {
-      "id": 60,
+      "id": 59,
       "type": "timeseries",
       "title": "GC time / s",
       "description": "Seconds spent collecting garbage per second (0.05 = 5% of wall time).",
@@ -3152,7 +3084,7 @@
       }
     },
     {
-      "id": 61,
+      "id": 60,
       "type": "timeseries",
       "title": "GC collections / s",
       "description": "",
@@ -3202,7 +3134,7 @@
       }
     },
     {
-      "id": 62,
+      "id": 61,
       "type": "timeseries",
       "title": "Threads",
       "description": "",
@@ -3261,7 +3193,7 @@
       }
     },
     {
-      "id": 63,
+      "id": 62,
       "type": "timeseries",
       "title": "CPU (cores)",
       "description": "",
@@ -3311,7 +3243,7 @@
       }
     },
     {
-      "id": 64,
+      "id": 63,
       "type": "timeseries",
       "title": "Resident memory",
       "description": "Total memory the proxy process uses, including off-heap. Keep below the container limit.",
@@ -3361,7 +3293,7 @@
       }
     },
     {
-      "id": 65,
+      "id": 64,
       "type": "timeseries",
       "title": "Open file descriptors",
       "description": "",
