@@ -1,4 +1,85 @@
+# Prometheus JMX exporter rules for the Heimdall proxy.
+#
+# Heimdall registers its own MBeans under com.heimdalldata*. The default mapping bakes the
+# data source IP and pool id into the metric NAME (..._172_18_0_6_rw_primary_...), which
+# changes on every failover/rebuild. These rules give stable names and move the variable
+# parts into labels. Only these rules are exported (JDK java_lang_* duplicates are dropped;
+# jvm_* and process_* still come from the exporter's built-in collectors).
+#
+# Conventions in Heimdall's attributes:
+#   *Cur            = value of the latest interval -> NOT exported (Prometheus rate() does this)
+#   plain counts    = cumulative since start (proxy-level) -> counters
+#   SinceStarted*   = cumulative since start (per data source) -> counters
+#   (per data source the un-prefixed values are a rolling window, so they are skipped)
 lowercaseOutputName: true
 lowercaseOutputLabelNames: true
 rules:
-  - pattern: ".*"
+  # ── Proxy-wide (com.heimdalldata:type=Management) ────────────────────────────
+  - pattern: 'com.heimdalldata<type=Management><>(?!\w*Cur:)(JVM\w*|\w*Gauge|\w*Guage|\w*Percent\w*|\w*Average|ProxyDraining|ProxyUsersUsed|CacheIngestQueueSize)'
+    name: heimdall_proxy_$1
+    type: GAUGE
+  - pattern: 'com.heimdalldata<type=Management><>(?!\w*Cur:)(\w+)'
+    name: heimdall_proxy_$1_total
+    type: COUNTER
+
+  # ── Heimdall's own JVM health (hiccup = scheduler stalls, a good GC/pause signal) ─
+  - pattern: 'com.heimdalldata.JVMMetrics<type=JVM><>(\w+)'
+    name: heimdall_jvm_$1
+    type: GAUGE
+
+  # ── Data source state: one series per backend, labels host + role ────────────
+  # domain looks like com.heimdalldata.PostgreSQL_RDS.172.18.0.6-rw-primary
+  - pattern: 'com.heimdalldata\.(\w+)\.(.+)-(r[ow]-\w+)<type=Management><>(Enabled|Active|Writeable)'
+    name: heimdall_ds_$4
+    labels:
+      datasource: "$1"
+      host: "$2"
+      role: "$3"
+    type: GAUGE
+
+  # ── Data source traffic: cumulative counters ─────────────────────────────────
+  - pattern: 'com.heimdalldata\.(\w+)\.(.+?)(?:-(r[ow]-\w+))?<type=Statistics, name=ServerPerformance><>SinceStarted(\w+)'
+    name: heimdall_ds_$4_total
+    labels:
+      datasource: "$1"
+      host: "$2"
+      role: "$3"
+    type: COUNTER
+  # ── Data source traffic: instantaneous values ────────────────────────────────
+  - pattern: 'com.heimdalldata\.(\w+)\.(.+?)(?:-(r[ow]-\w+))?<type=Statistics, name=ServerPerformance><>(CurrentOpenedConnections|CurrentLag|MonitorResponseTime|LastActive)'
+    name: heimdall_ds_$4
+    labels:
+      datasource: "$1"
+      host: "$2"
+      role: "$3"
+    type: GAUGE
+
+  # ── Connection pools (pool id changes on restart; keep it as a label) ────────
+  - pattern: 'com.heimdalldata\.(\w+)\.Pool\[(.+)\]<type=ConnectionPoolStatistics><>(Connections|Active|Idle|AverageTotalConnectionTime|AverageLastMinuteConnectionTime)'
+    name: heimdall_pool_$3
+    labels:
+      datasource: "$1"
+      pool: "$2"
+    type: GAUGE
+  - pattern: 'com.heimdalldata\.(\w+)\.Pool\[(.+)\]<type=ConnectionPoolStatistics><>(Borrows|Returned|Created|ReleasedIdle|Released|Reconnections|RemovedAbandoned|ConnectErrors)'
+    name: heimdall_pool_$3_count_total
+    labels:
+      datasource: "$1"
+      pool: "$2"
+    type: COUNTER
+
+  # ── Per-user pools ───────────────────────────────────────────────────────────
+  - pattern: 'com.heimdalldata\.(\w+)\.Pool\[(.+)\]<type=UserPools, userType=(.+), name=UserPoolStatistics><>(Connections|Active|Idle|AverageTotalConnectionTime|AverageLastMinuteConnectionTime)'
+    name: heimdall_userpool_$4
+    labels:
+      datasource: "$1"
+      pool: "$2"
+      user: "$3"
+    type: GAUGE
+  - pattern: 'com.heimdalldata\.(\w+)\.Pool\[(.+)\]<type=UserPools, userType=(.+), name=UserPoolStatistics><>(Borrows|Returned|Created|ReleasedIdle|Released|Reconnections|RemovedAbandoned|ConnectErrors)'
+    name: heimdall_userpool_$4_count_total
+    labels:
+      datasource: "$1"
+      pool: "$2"
+      user: "$3"
+    type: COUNTER
