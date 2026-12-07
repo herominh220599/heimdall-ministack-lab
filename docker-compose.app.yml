@@ -1,0 +1,61 @@
+# Sample OLTP shop (API + seeder + load generator) that talks to the database ONLY through
+# Heimdall. A separate Compose project, so it never recreates the lab's containers.
+#
+#   docker compose -f docker-compose.app.yml run --rm seed --reset          # create + fill ~500k rows
+#   docker compose -f docker-compose.app.yml up -d --build shop-api         # 4 API containers
+#   docker compose -f docker-compose.app.yml --profile load up loadgen      # generate load (Ctrl+C stops)
+#
+# See app/README.md.
+name: heimdall-app
+
+networks:
+  hdlab:
+    external: true            # created by the main stack
+
+x-app: &app
+  build: ./app
+  image: hd-shop-app:latest
+  networks: [hdlab]
+  environment: &env
+    DB_HOST: ${APP_DB_HOST:-hd-nlb}               # Heimdall endpoint (NLB -> proxies)
+    DB_PORT: ${APP_DB_PORT:-5432}
+    DB_USER: ${APP_DB_USER:-hdadmin}
+    DB_PASSWORD: ${APP_DB_PASSWORD:-ChangeMe-Lab-2026}
+    DB_NAME: ${APP_DB_NAME:-appdb}
+    POOL_MAX: ${APP_POOL_MAX:-12}                 # connections per API container (x API_REPLICAS in total)
+    DB_PREPARE: ${APP_DB_PREPARE:-5}              # -1 disables server-side prepared statements
+
+services:
+  shop-api:
+    <<: *app
+    restart: unless-stopped
+    labels: {hd.app: shop-api}                    # Prometheus finds the containers by this label
+    deploy:
+      replicas: ${API_REPLICAS:-4}
+    ports: ["127.0.0.1:8000-8015:8000"]           # one host port per replica, for curl / the SSH tunnel
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  seed:
+    <<: *app
+    profiles: [tools]
+    entrypoint: ["python", "-m", "shop.seed"]     # flags go after the service name: seed --reset --scale 0.5
+
+  loadgen:
+    <<: *app
+    profiles: [load]
+    labels: {hd.app: loadgen}
+    entrypoint: ["python", "-m", "shop.loadgen"]  # flags go after the service name: run loadgen --rate 800
+    environment:
+      <<: *env
+      API_HOST: shop-api:8000
+      RATE: ${RATE:-700}                          # requests/s per loadgen container (~1.5 DB statements each)
+      RAMP: ${RAMP:-20}
+      WRITE_PCT: ${WRITE_PCT:-10}
+      SKEW: ${SKEW:-1.05}
+      VERIFY_RATE: ${VERIFY_RATE:-4}
+      CONCURRENCY: ${CONCURRENCY:-400}
+      DURATION: ${DURATION:-0}

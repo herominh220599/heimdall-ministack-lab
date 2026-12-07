@@ -23,3 +23,46 @@ scrape_configs:
       - source_labels: [__meta_docker_container_name]
         regex: "/(.*)"
         target_label: instance
+
+  # The sample shop (docker-compose.app.yml): API containers and load generators.
+  - job_name: shop-api
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 15s
+        filters:
+          - name: label
+            values: ["hd.app=shop-api"]
+    relabel_configs:
+      - source_labels: [__meta_docker_network_name]
+        regex: hdlab
+        action: keep
+      - source_labels: [__meta_docker_port_private]
+        regex: "8000"
+        action: keep
+      - source_labels: [__meta_docker_network_ip]
+        replacement: "$1:8000"
+        target_label: __address__
+      - source_labels: [__meta_docker_container_name]
+        regex: "/(.*)"
+        target_label: instance
+
+  - job_name: loadgen
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 15s
+        filters:
+          - name: label
+            values: ["hd.app=loadgen"]
+    relabel_configs:
+      - source_labels: [__meta_docker_network_name]
+        regex: hdlab
+        action: keep
+      - source_labels: [__meta_docker_port_private]
+        regex: "9100"
+        action: keep
+      - source_labels: [__meta_docker_network_ip]
+        replacement: "$1:9100"
+        target_label: __address__
+      - source_labels: [__meta_docker_container_name]
+        regex: "/(.*)"
+        target_label: instance

@@ -83,6 +83,12 @@ open http://localhost:8404                                 # HAProxy stats = liv
 | Replace every proxy, one at a time | `./scripts/rolling-recycle.sh` | Waits for full healthy strength before taking the next one. `MODE=aws` does the same against a real ASG (drains through the target group) |
 | Writer failover | `aws rds failover-db-cluster --db-cluster-identifier hd-pg` | Watch how Heimdall's data source and lag detection react |
 
+## Sample workload
+
+`app/` is an OLTP-style e-commerce app plus a load generator (about 1,000 SQL statements/s) that goes through
+Heimdall, with its own Grafana dashboard. It is for watching read/write splitting, caching, cache invalidation and
+read-after-write consistency. See [app/README.md](app/README.md); it runs from `docker-compose.app.yml`.
+
 ## Teardown
 
 ```bash
