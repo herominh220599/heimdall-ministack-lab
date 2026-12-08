@@ -1,5 +1,11 @@
 terraform {
   required_version = ">= 1.6"
+
+  # State lives OUTSIDE the git checkout so the CI runner (which uses a fresh checkout for every
+  # run) and manual runs on the server share one state file. The location comes from
+  # lab.backend.hcl:  terraform init -backend-config=lab.backend.hcl
+  backend "local" {}
+
   required_providers {
     aws = {
       source  = "hashicorp/aws"

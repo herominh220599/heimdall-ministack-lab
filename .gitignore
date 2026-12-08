@@ -7,6 +7,13 @@ config/heimdall-proxy.conf
 # .env = MINISTACK_TAG, PROXY_MEMORY, etc.
 .env
 
+# Left behind by CI setup and plan runs (the .pre-ci copy holds the old passwords)
+terraform/terraform.tfvars.pre-ci
+terraform/*.tfplan
+terraform/plan.log
+terraform/plan.txt
+terraform/plan.json
+
 # Central Manager UI configuration (holds database passwords and VDB keys)
 manager-data/
 
@@ -28,3 +35,7 @@ images/heimdall-base.Dockerfile
 .DS_Store
 *.swp
 *~
+
+# Python bytecode
+__pycache__/
+*.pyc

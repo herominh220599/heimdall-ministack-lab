@@ -1,0 +1,90 @@
+# Terraform pipeline for the lab.
+#
+#   merge request  -> fmt check, init, validate, plan (counts shown in the MR widget, full text in plan.txt)
+#   merge to main  -> plan again, saved on the server -> "apply" waits for you to press play -> applies that exact plan
+#
+# Jobs run in containers on the lab server's runner (host network, so Terraform reaches MiniStack).
+# One-time setup: scripts/ci/setup-gitlab-runner.sh   (see docs/ci.md)
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages: [plan, apply]
+
+variables:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_PLUGIN_CACHE_DIR: /var/lib/heimdall-lab/plugin-cache    # providers are downloaded once, not every job
+  TFVARS: /etc/heimdall-lab/terraform.tfvars                   # secrets and the AMI id live on the server, not in git
+  PLANS: /var/lib/heimdall-lab/plans                            # reviewed plans waiting to be applied
+
+default:
+  tags: [lab]
+  image:
+    name: hashicorp/terraform:1.17.3
+    entrypoint: [""]
+
+.terraform:
+  # Terraform state is a single file, so jobs must never overlap.
+  resource_group: terraform-lab
+  before_script:
+    - cd terraform
+    - test -r "$TFVARS" || { echo "$TFVARS is missing (run scripts/ci/setup-gitlab-runner.sh on the server)"; exit 1; }
+    - terraform init -backend-config=lab.backend.hcl -lockfile=readonly
+
+plan:
+  extends: .terraform
+  stage: plan
+  rules:
+    - changes: &terraform_files
+        - terraform/**/*
+        - .gitlab-ci.yml
+  script:
+    - apk add --no-cache jq >/dev/null
+    - terraform fmt -check -recursive -diff
+    - terraform validate
+    - |
+      umask 077                                   # plan files can contain secrets
+      mkdir -p "$PLANS"
+      if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
+        lock=false                                # a merge request plan only reads
+        out=/tmp/mr.tfplan
+      else
+        lock=true
+        out="$PLANS/$CI_COMMIT_SHA.tfplan"
+        find "$PLANS" -name '*.tfplan' -mtime +7 -delete
+      fi
+      terraform plan -no-color -lock="$lock" -var-file="$TFVARS" -out="$out"
+      umask 022
+      terraform show -no-color "$out" > plan.txt
+      # Counts only: the raw JSON of a plan contains sensitive values in clear text, never keep it.
+      terraform show -json "$out" | jq -c '([.resource_changes[]?.change.actions?] | flatten) |
+        {create: (map(select(. == "create")) | length),
+         update: (map(select(. == "update")) | length),
+         delete: (map(select(. == "delete")) | length)}' > plan.json
+  artifacts:
+    expire_in: 1 week
+    paths: [terraform/plan.txt]
+    reports:
+      terraform: terraform/plan.json
+
+apply:
+  extends: .terraform
+  stage: apply
+  needs: [plan]
+  environment:
+    name: lab
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *terraform_files
+      when: manual                                # the approval: press play after reading the plan
+  allow_failure: false                            # pipeline shows "blocked" until you do
+  script:
+    - plan="$PLANS/$CI_COMMIT_SHA.tfplan"
+    - test -f "$plan" || { echo "saved plan not found - run a new pipeline to plan again"; exit 1; }
+    # Terraform refuses a saved plan if the state changed since it was made ("stale plan"),
+    # so a manual change in between cannot be overwritten silently.
+    - terraform apply -no-color "$plan"
+    - rm -f "$plan"

@@ -48,7 +48,7 @@ docker compose up -d --build        # run from this folder: ${PWD} is used for t
 # 4. Infrastructure (ASG starts at 0 - proxies need the VDB to exist first)
 cd terraform
 cp terraform.tfvars.example terraform.tfvars    # paste the AMI id, set pg_master_password
-terraform init && terraform apply
+terraform init -backend-config=lab.backend.hcl && terraform apply    # state lives in /var/lib/heimdall-lab (see docs/ci.md)
 terraform output                                 # writer / reader / per-node endpoints
 cd ..
 
@@ -82,6 +82,11 @@ open http://localhost:8404                                 # HAProxy stats = liv
 | Proxy crash (JVM dies or wedges) | `./scripts/kill-proxy.sh` | Pulled from the NLB at the first failed check, replaced after 3 failures |
 | Replace every proxy, one at a time | `./scripts/rolling-recycle.sh` | Waits for full healthy strength before taking the next one. `MODE=aws` does the same against a real ASG (drains through the target group) |
 | Writer failover | `aws rds failover-db-cluster --db-cluster-identifier hd-pg` | Watch how Heimdall's data source and lag detection react |
+
+## Terraform CI
+
+Merge requests get an automatic `terraform plan`, and merged changes are applied when you press play. GitLab and its
+runner are self-hosted on the lab server. Setup and day-to-day use: [docs/ci.md](docs/ci.md).
 
 ## Sample workload
 

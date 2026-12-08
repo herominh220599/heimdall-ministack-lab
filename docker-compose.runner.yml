@@ -1,0 +1,16 @@
+# GitLab Runner for the Terraform pipeline. GitLab itself is installed on the server as a package.
+# Registered by scripts/ci/setup-gitlab-runner.sh (see docs/ci.md).
+name: heimdall-runner
+
+services:
+  runner:
+    image: gitlab/gitlab-runner:v19.4.0
+    container_name: heimdall-gitlab-runner
+    restart: unless-stopped
+    network_mode: host                 # jobs must reach MiniStack on localhost:4566
+    volumes:
+      - runner-config:/etc/gitlab-runner
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  runner-config:
